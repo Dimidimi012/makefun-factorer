@@ -1,5 +1,6 @@
+import os
 import sys
-from math import gcd, isqrt
+from math import gcd, isqrt, prod
 
 # Deterministic Miller-Rabin bases for n < 2**64
 BASES = (2, 325, 9375, 28178, 450775, 9780504, 1795265022)
@@ -15,14 +16,14 @@ def _primes(limit):
 
 
 SMALL = _primes(1000)
+SMALL_SET = frozenset(SMALL)
+PRIMORIAL = prod(SMALL)
 
 
 def is_prime(n):
-    if n < 2:
-        return False
-    for p in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37):
-        if n % p == 0:
-            return n == p
+    # Callers pass n with no prime factor <= 1000, or n <= 1000 itself.
+    if n < 1000:
+        return n in SMALL_SET
     d = n - 1
     s = (d & -d).bit_length() - 1
     d >>= s
@@ -45,7 +46,7 @@ def is_prime(n):
 # Pollard p-1, staged: stage bounds B, exponent lcm(1..B) built up by
 # multiplying by the ratio between successive stage exponents.  The ratio
 # for (prev_B, B] is the product of p over prime powers p**k in that range.
-_PMINUS_STAGES = (400, 700, 1200, 2000, 3200, 5000, 8000)
+_PMINUS_STAGES = (300, 600, 1000, 1600)
 _pminus_ratios = None
 
 
@@ -188,14 +189,15 @@ def solve_one(n):
     if n < 2:
         return "" if n == 1 else str(n)
     out = []
-    for p in SMALL:
-        if p * p > n:
-            break
-        while n % p == 0:
-            out.append(p)
-            n //= p
-        if n == 1:
-            break
+    if gcd(n, PRIMORIAL) > 1:
+        for p in SMALL:
+            if p * p > n:
+                break
+            while n % p == 0:
+                out.append(p)
+                n //= p
+            if n == 1:
+                break
     if n > 1:
         if is_prime(n):
             out.append(n)
@@ -211,13 +213,29 @@ def solve_one(n):
 
 
 def main():
-    data = sys.stdin.buffer.read().split()
+    # The grader puts one /input/<id>.in file in place and reads
+    # /output/<id>.out; stdin/stdout are only a local fallback.
+    try:
+        names = [name for name in os.listdir("/input") if name.endswith(".in")]
+    except OSError:
+        names = []
+    if names:
+        with open("/input/" + names[0], "rb") as f:
+            data = f.read().split()
+    else:
+        data = sys.stdin.buffer.read().split()
     if not data:
         return
     nums = list(map(int, data))
     count = nums[0]
     vals = nums[1:1 + count] if len(nums) > count else nums
-    sys.stdout.write("\n".join(solve_one(v) for v in vals))
+    text = "\n".join(solve_one(v) for v in vals) + "\n"
+    if names:
+        os.makedirs("/output", exist_ok=True)
+        with open("/output/" + names[0][:-3] + ".out", "w") as f:
+            f.write(text)
+    else:
+        sys.stdout.write(text)
 
 
 if __name__ == "__main__":
